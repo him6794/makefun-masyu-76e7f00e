@@ -188,13 +188,22 @@ def _solve(grid):
         # MRV
         best = -1
         best_cnt = 99
+        best_deg = -1
         for idx in range(n):
             if not IS_SINGLE[dom[idx]]:
                 c = POP[dom[idx]]
                 if c < best_cnt:
                     best, best_cnt = idx, c
+                    best_deg = -1
                     if c == 2:
                         break
+                elif c == best_cnt and best_cnt > 2:
+                    deg = 0
+                    for nb in nbr[idx]:
+                        if nb != -1 and not IS_SINGLE[dom[nb]]:
+                            deg += 1
+                    if deg > best_deg:
+                        best, best_deg = idx, deg
         if best == -1:
             # all decided: check single loop
             state = [MASK_OF[d] for d in dom]

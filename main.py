@@ -210,7 +210,9 @@ def _solve(grid):
                 if nxt == -1:
                     return None
                 if nxt == start:
-                    return state if len(seen) == total else None
+                    if len(seen) == total:
+                        return state
+                    return None
                 if nxt in seen:
                     return None
                 seen.add(nxt)

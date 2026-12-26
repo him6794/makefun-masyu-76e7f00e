@@ -164,6 +164,31 @@ def _solve(grid):
                         if nnd != dom[onb]:
                             dom[onb] = nnd
                             changed = True
+        # premature-cycle prune over decided loop cells
+        parent = list(range(n))
+
+        def find(x):
+            while parent[x] != x:
+                parent[x] = parent[parent[x]]
+                x = parent[x]
+            return x
+
+        decided = []
+        for idx in range(n):
+            if decided_mask(dom[idx]):
+                decided.append(idx)
+        for idx in decided:
+            mask = decided_mask(dom[idx])
+            for d, nb in enumerate(nbr[idx]):
+                if nb > idx and decided_mask(dom[nb]) and (mask & DIRS[d][0]):
+                    if find(idx) == find(nb):
+                        root = find(idx)
+                        if any(find(d2) != root for d2 in decided):
+                            return False
+                        if any(pearl[i] and decided_mask(dom[i]) is None for i in range(n)):
+                            return False
+                    else:
+                        parent[find(nb)] = find(idx)
         return True
 
     def dfs(dom):

@@ -112,7 +112,7 @@ def _solve(grid):
                             nd &= wm
                     if not nd:
                         return False
-                if _PL[idx] == 2 and nd:
+                if _PL[idx] == 2 and nd and nd != dom[idx]:
                     # every mask in nd is a turn; legs must be straight
                     for nb, wm, wom, nwm, nwom, d in _ND[idx]:
                         if nb == -1:

@@ -141,45 +141,31 @@ def _solve(grid):
                 mask = _MO[dom[idx]]
                 if mask == HORIZ:
                     sides = ((3, 1), (1, 3))  # (neighbour dir, other dir)
-                    for d, other in sides:
-                        nb = nbr[idx][d]
-                        if nb == -1:
-                            continue
-                        nb_dom = dom[nb]
-                        if _IS[nb_dom]:
-                            if MASK_OF[nb_dom] in TURN_MASK_BY_NEIGHBOUR[d]:
-                                continue
-                            # this side is straight/empty: other must turn
-                            onb = nbr[idx][other]
-                            if onb == -1:
-                                return False
-                            if onb == nb:
-                                continue
-                            nnd = dom[onb] & TURN_BITS[other]
-                            if not nnd:
-                                return False
-                            if nnd != dom[onb]:
-                                dom[onb] = nnd
-                                changed = True
                 elif mask == VERT:
-                    for d, other in ((0, 2), (2, 0)):
-                        nb = nbr[idx][d]
-                        if nb == -1:
-                            continue
-                        nb_dom = dom[nb]
-                        if not _IS[nb_dom]:
-                            continue
-                        if _MO[nb_dom] in TURN_MASK_BY_NEIGHBOUR[d]:
-                            continue
-                        onb = nbr[idx][other]
-                        if onb == -1:
-                            return False
-                        nnd = dom[onb] & TURN_BITS[other]
-                        if not nnd:
-                            return False
-                        if nnd != dom[onb]:
-                            dom[onb] = nnd
-                            changed = True
+                    sides = ((0, 2), (2, 0))  # (neighbour dir, other dir)
+                else:
+                    continue
+                for d, other in sides:
+                    nb = nbr[idx][d]
+                    if nb == -1:
+                        continue
+                    nb_dom = dom[nb]
+                    if not _IS[nb_dom]:
+                        continue
+                    if _MO[nb_dom] in TURN_MASK_BY_NEIGHBOUR[d]:
+                        continue
+                    # this side is straight/empty: other must turn
+                    onb = nbr[idx][other]
+                    if onb == -1:
+                        return False
+                    if onb == nb:
+                        continue
+                    nnd = dom[onb] & TURN_BITS[other]
+                    if not nnd:
+                        return False
+                    if nnd != dom[onb]:
+                        dom[onb] = nnd
+                        changed = True
         return True
 
     def dfs(dom):

@@ -15,6 +15,9 @@ TURNS = (3, 6, 9, 12)
 ALL_MASKS = (0, 5, 10, 3, 6, 9, 12)
 MIDX = {m: i for i, m in enumerate(ALL_MASKS)}
 FULL = (1 << len(ALL_MASKS)) - 1
+IS_SINGLE = tuple((d & (d - 1)) == 0 for d in range(128))
+MASK_OF = tuple(ALL_MASKS[d.bit_length() - 1] if IS_SINGLE[d] else -1 for d in range(128))
+POP = tuple(bin(d).count('1') for d in range(128))
 # masks by edge bit: U=1, R=2, D=4, L=8
 BY_EDGE = {1: 0, 2: 0, 4: 0, 8: 0}
 for _i, _m in enumerate(ALL_MASKS):
@@ -81,10 +84,11 @@ def _solve(grid):
         changed = True
         while changed:
             changed = False
+            white_relevant = False
             for idx in range(n):
                 if not dom[idx]:
                     return False
-                if dom[idx] & (dom[idx] - 1) == 0:
+                if IS_SINGLE[dom[idx]]:
                     continue
                 nd = dom[idx]
                 for nb, wm, wom, nwm, nwom, d in nbr_data[idx]:
@@ -94,8 +98,8 @@ def _solve(grid):
                             return False
                         continue
                     nb_dom = dom[nb]
-                    if nb_dom & (nb_dom - 1) == 0:
-                        if ALL_MASKS[nb_dom.bit_length() - 1] & DIRS[d][1]:
+                    if IS_SINGLE[nb_dom]:
+                        if MASK_OF[nb_dom] & DIRS[d][1]:
                             nd &= wm
                         else:
                             nd &= wom
@@ -121,14 +125,20 @@ def _solve(grid):
                             if nnd != dom[nb]:
                                 dom[nb] = nnd
                                 changed = True
+                                if IS_SINGLE[nnd]:
+                                    white_relevant = True
                 if nd != dom[idx]:
                     dom[idx] = nd
                     changed = True
+                    if IS_SINGLE[nd]:
+                        white_relevant = True
+            if not white_relevant:
+                continue
             # white-pearl decided: enforce turn demand on other side
             for idx in whites:
-                if dom[idx] & (dom[idx] - 1):
+                if not IS_SINGLE[dom[idx]]:
                     continue
-                mask = ALL_MASKS[dom[idx].bit_length() - 1]
+                mask = MASK_OF[dom[idx]]
                 if mask == HORIZ:
                     sides = ((3, 1), (1, 3))  # (neighbour dir, other dir)
                     for d, other in sides:
@@ -136,8 +146,8 @@ def _solve(grid):
                         if nb == -1:
                             continue
                         nb_dom = dom[nb]
-                        if nb_dom & (nb_dom - 1) == 0:
-                            if ALL_MASKS[nb_dom.bit_length() - 1] in TURN_MASK_BY_NEIGHBOUR[d]:
+                        if IS_SINGLE[nb_dom]:
+                            if MASK_OF[nb_dom] in TURN_MASK_BY_NEIGHBOUR[d]:
                                 continue
                             # this side is straight/empty: other must turn
                             onb = nbr[idx][other]
@@ -157,9 +167,9 @@ def _solve(grid):
                         if nb == -1:
                             continue
                         nb_dom = dom[nb]
-                        if nb_dom & (nb_dom - 1):
+                        if not IS_SINGLE[nb_dom]:
                             continue
-                        if ALL_MASKS[nb_dom.bit_length() - 1] in TURN_MASK_BY_NEIGHBOUR[d]:
+                        if MASK_OF[nb_dom] in TURN_MASK_BY_NEIGHBOUR[d]:
                             continue
                         onb = nbr[idx][other]
                         if onb == -1:
@@ -179,15 +189,15 @@ def _solve(grid):
         best = -1
         best_cnt = 99
         for idx in range(n):
-            if dom[idx] & (dom[idx] - 1):
-                c = dom[idx].bit_count()
+            if not IS_SINGLE[dom[idx]]:
+                c = POP[dom[idx]]
                 if c < best_cnt:
                     best, best_cnt = idx, c
                     if c == 2:
                         break
         if best == -1:
             # all decided: check single loop
-            state = [ALL_MASKS[d.bit_length() - 1] for d in dom]
+            state = [MASK_OF[d] for d in dom]
             start = next((i for i, m in enumerate(state) if m), -1)
             if start == -1:
                 return None

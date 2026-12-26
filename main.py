@@ -56,6 +56,21 @@ def _solve(grid):
                 r * w + c + 1 if c + 1 < w else -1,
                 (r + 1) * w + c if r + 1 < h else -1,
                 r * w + c - 1 if c > 0 else -1))
+    nbr_data = []
+    for idx in range(n):
+        lst = []
+        for d, nb in enumerate(nbr[idx]):
+            own_bit, nb_bit = DIRS[d]
+            lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit],
+                        BY_EDGE[nb_bit], FULL ^ BY_EDGE[nb_bit], d))
+        nbr_data.append(tuple(lst))
+    whites = [i for i, p in enumerate(pearl) if p == 1]
+    TURN_BITS = []
+    for d in range(4):
+        tb = 0
+        for tm in TURN_MASK_BY_NEIGHBOUR[d]:
+            tb |= 1 << MIDX[tm]
+        TURN_BITS.append(tb)
     sys.setrecursionlimit(10000)
 
     def decided_mask(dom_bit):
@@ -72,36 +87,33 @@ def _solve(grid):
                 if dom[idx] & (dom[idx] - 1) == 0:
                     continue
                 nd = dom[idx]
-                for d, nb in enumerate(nbr[idx]):
-                    own_bit, nb_bit = DIRS[d]
+                for nb, wm, wom, nwm, nwom, d in nbr_data[idx]:
                     if nb == -1:
-                        nd &= FULL ^ BY_EDGE[own_bit]
+                        nd &= wom
                         if not nd:
                             return False
                         continue
                     nb_dom = dom[nb]
                     if nb_dom & (nb_dom - 1) == 0:
-                        nb_mask = ALL_MASKS[nb_dom.bit_length() - 1]
-                        if nb_mask & nb_bit:
-                            nd &= BY_EDGE[own_bit]
+                        if ALL_MASKS[nb_dom.bit_length() - 1] & DIRS[d][1]:
+                            nd &= wm
                         else:
-                            nd &= FULL ^ BY_EDGE[own_bit]
+                            nd &= wom
                     else:
-                        has = nb_dom & BY_EDGE[nb_bit]
-                        lacks = nb_dom & (FULL ^ BY_EDGE[nb_bit])
+                        has = nb_dom & nwm
+                        lacks = nb_dom & nwom
                         if not has:
-                            nd &= FULL ^ BY_EDGE[own_bit]
+                            nd &= wom
                         elif not lacks:
-                            nd &= BY_EDGE[own_bit]
+                            nd &= wm
                     if not nd:
                         return False
                 if pearl[idx] == 2 and nd:
                     # every mask in nd is a turn; legs must be straight
-                    for d, nb in enumerate(nbr[idx]):
+                    for nb, wm, wom, nwm, nwom, d in nbr_data[idx]:
                         if nb == -1:
                             continue
-                        with_edge = nd & BY_EDGE[DIRS[d][0]]
-                        if with_edge and with_edge == nd:
+                        if nd & wm == nd:
                             straight = VERT if DIRS[d][0] in (1, 4) else HORIZ
                             if not (dom[nb] >> MIDX[straight]) & 1:
                                 return False
@@ -113,8 +125,8 @@ def _solve(grid):
                     dom[idx] = nd
                     changed = True
             # white-pearl decided: enforce turn demand on other side
-            for idx in range(n):
-                if pearl[idx] != 1 or dom[idx] & (dom[idx] - 1):
+            for idx in whites:
+                if dom[idx] & (dom[idx] - 1):
                     continue
                 mask = ALL_MASKS[dom[idx].bit_length() - 1]
                 if mask == HORIZ:
@@ -133,10 +145,7 @@ def _solve(grid):
                                 return False
                             if onb == nb:
                                 continue
-                            turn_bits = 0
-                            for tm in TURN_MASK_BY_NEIGHBOUR[other]:
-                                turn_bits |= 1 << MIDX[tm]
-                            nnd = dom[onb] & turn_bits
+                            nnd = dom[onb] & TURN_BITS[other]
                             if not nnd:
                                 return False
                             if nnd != dom[onb]:
@@ -155,10 +164,7 @@ def _solve(grid):
                         onb = nbr[idx][other]
                         if onb == -1:
                             return False
-                        turn_bits = 0
-                        for tm in TURN_MASK_BY_NEIGHBOUR[other]:
-                            turn_bits |= 1 << MIDX[tm]
-                        nnd = dom[onb] & turn_bits
+                        nnd = dom[onb] & TURN_BITS[other]
                         if not nnd:
                             return False
                         if nnd != dom[onb]:

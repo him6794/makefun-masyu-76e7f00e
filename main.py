@@ -1,4 +1,3 @@
-
 #!/usr/bin/env python3
 """Masyu: domain propagation (arc consistency + pearl forces) + MRV DFS.
 

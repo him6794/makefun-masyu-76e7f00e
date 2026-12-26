@@ -1,221 +1,228 @@
+
 #!/usr/bin/env python3
-"""Masyu: cell-by-cell DFS over edge masks, DSU premature-cycle prune.
+"""Masyu: domain propagation (arc consistency + pearl forces) + MRV DFS.
 
-Each cell takes an edge mask (U=1, R=2, D=4, L=8): 0 empty, or a
-pairing (5 vertical, 10 horizontal, 3/6/9/12 turns). Assigned
-neighbours must agree on the shared edge. White pearls go straight
-and need a turn in at least one adjacent cell along the line;
-black pearls turn and need straight neighbours on both legs.
-A union-find over loop cells prunes a cycle that closes before all
-pearls are placed. Stdlib only.
+Domains are bitmasks over ALL_MASKS = (0, 5, 10, 3, 6, 9, 12).
+Propagation: edge agreement with decided neighbours, arc consistency
+on undecided neighbours, white-pearl turn demands and black-pearl
+straight legs. Branch on the cell with the fewest surviving masks.
+Stdlib only.
 """
-
-import os
-import sys
+import os, sys
 
 VERT, HORIZ = 5, 10
-TURNS = (3, 6, 9, 12)  # U|R, D|R, U|L, D|L
+TURNS = (3, 6, 9, 12)
 ALL_MASKS = (0, 5, 10, 3, 6, 9, 12)
-# masks with a given edge bit
-HAS = {1: (5, 3, 9), 2: (10, 3, 6), 4: (5, 6, 12), 8: (10, 9, 12)}
-
+MIDX = {m: i for i, m in enumerate(ALL_MASKS)}
+FULL = (1 << len(ALL_MASKS)) - 1
+# masks by edge bit: U=1, R=2, D=4, L=8
+BY_EDGE = {1: 0, 2: 0, 4: 0, 8: 0}
+for _i, _m in enumerate(ALL_MASKS):
+    for _b in (1, 2, 4, 8):
+        if _m & _b:
+            BY_EDGE[_b] |= 1 << _i
+OPP = {1: 4, 2: 8, 4: 1, 8: 2}
+EDGE_BIT = {1: (1, 4), 2: (2, 8), 4: (4, 1), 8: (8, 2)}
+# neighbour direction index: 0 up, 1 right, 2 down, 3 left
+DIRS = ((1, 4), (2, 8), (4, 1), (8, 2))  # (own bit, neighbour bit)
+TURN_MASK_BY_NEIGHBOUR = {0: (12, 6), 1: (9, 12), 2: (9, 3), 3: (3, 6)}
+# if a white pearl goes straight along dir pair, neighbour at dir d
+# must be a turn whose bit OPP[bit] is set and which turns away:
+# up neighbour turn: (12, 6); right: (9, 12); down: (9, 3); left: (3, 6)
 
 def _solve(grid):
     h = len(grid)
     w = len(grid[0]) if h else 0
     n = h * w
-    pearl = [0] * n  # 0 none, 1 white, 2 black
-    allowed = [ALL_MASKS] * n
+    pearl = [0] * n
+    dom0 = [FULL] * n
     for r in range(h):
         for c, ch in enumerate(grid[r]):
             idx = r * w + c
             if ch == 'W':
                 pearl[idx] = 1
-                allowed[idx] = (5, 10)
+                dom0[idx] = (1 << MIDX[VERT]) | (1 << MIDX[HORIZ])
             elif ch == 'B':
                 pearl[idx] = 2
-                allowed[idx] = TURNS
-    nbr = []  # per cell: (up, right, down, left) indices or -1
+                d = 0
+                for m in TURNS:
+                    d |= 1 << MIDX[m]
+                dom0[idx] = d
+    nbr = []
     for r in range(h):
         for c in range(w):
-            nbr.append((idx_up(r, c, w), idx_right(r, c, w),
-                        idx_down(r, c, w, h), idx_left(r, c, w)))
-    state = [-1] * n  # -1 undecided, else mask
-    parent = list(range(n))
+            nbr.append((
+                (r - 1) * w + c if r > 0 else -1,
+                r * w + c + 1 if c + 1 < w else -1,
+                (r + 1) * w + c if r + 1 < h else -1,
+                r * w + c - 1 if c > 0 else -1))
     sys.setrecursionlimit(10000)
 
-    def find(x):
-        # No path compression: unions/restores must restore the exact
-        # parent array, compression would leave stale links behind.
-        while parent[x] != x:
-            x = parent[x]
-        return x
+    def decided_mask(dom_bit):
+        return ALL_MASKS[dom_bit.bit_length() - 1] if dom_bit & (dom_bit - 1) == 0 else None
 
-    def pearl_ok(idx, mask):
-        """Check pearl rules whose neighbours are all decided."""
-        r, c = divmod(idx, w)
-        up, right, down, left = nbr[idx]
-        if pearl[idx] == 1:  # white: straight, >=1 adjacent turn
-            if mask == HORIZ:  # needs turn on left and/or right
-                left_ok = right_ok = None
-                if left == -1:
-                    left_ok = False
-                elif state[left] != -1:
-                    left_ok = state[left] in (3, 6)
-                if right == -1:
-                    right_ok = False
-                elif state[right] != -1:
-                    right_ok = state[right] in (9, 12)
-                if left_ok is None or right_ok is None:
-                    return True
-                return left_ok or right_ok
-            # vertical: needs turn above and/or below
-            up_ok = down_ok = None
-            if up == -1:
-                up_ok = False
-            elif state[up] != -1:
-                up_ok = state[up] in (12, 6)
-            if down == -1:
-                down_ok = False
-            elif state[down] != -1:
-                down_ok = state[down] in (9, 3)
-            if up_ok is None or down_ok is None:
-                return True
-            return up_ok or down_ok
-        if pearl[idx] == 2:  # black: turn, neighbours straight
-            # (neighbour index, required mask)
-            need = []
-            if mask & 1:
-                need.append((up, VERT))
-            if mask & 2:
-                need.append((right, HORIZ))
-            if mask & 4:
-                need.append((down, VERT))
-            if mask & 8:
-                need.append((left, HORIZ))
-            for nb, req in need:
-                if nb == -1 or state[nb] == -1:
-                    return True
-                if state[nb] != req:
+    def propagate(dom):
+        """Mutate dom to arc-consistent fixpoint; False on empty domain."""
+        changed = True
+        while changed:
+            changed = False
+            for idx in range(n):
+                if not dom[idx]:
                     return False
-            return True
+                if dom[idx] & (dom[idx] - 1) == 0:
+                    continue
+                nd = dom[idx]
+                for d, nb in enumerate(nbr[idx]):
+                    own_bit, nb_bit = DIRS[d]
+                    if nb == -1:
+                        nd &= FULL ^ BY_EDGE[own_bit]
+                        if not nd:
+                            return False
+                        continue
+                    nb_dom = dom[nb]
+                    if nb_dom & (nb_dom - 1) == 0:
+                        nb_mask = ALL_MASKS[nb_dom.bit_length() - 1]
+                        if nb_mask & nb_bit:
+                            nd &= BY_EDGE[own_bit]
+                        else:
+                            nd &= FULL ^ BY_EDGE[own_bit]
+                    else:
+                        has = nb_dom & BY_EDGE[nb_bit]
+                        lacks = nb_dom & (FULL ^ BY_EDGE[nb_bit])
+                        if not has:
+                            nd &= FULL ^ BY_EDGE[own_bit]
+                        elif not lacks:
+                            nd &= BY_EDGE[own_bit]
+                    if not nd:
+                        return False
+                if pearl[idx] == 2 and nd:
+                    # every mask in nd is a turn; legs must be straight
+                    for d, nb in enumerate(nbr[idx]):
+                        if nb == -1:
+                            continue
+                        with_edge = nd & BY_EDGE[DIRS[d][0]]
+                        if with_edge and with_edge == nd:
+                            straight = VERT if DIRS[d][0] in (1, 4) else HORIZ
+                            if not (dom[nb] >> MIDX[straight]) & 1:
+                                return False
+                            nnd = dom[nb] & (1 << MIDX[straight])
+                            if nnd != dom[nb]:
+                                dom[nb] = nnd
+                                changed = True
+                if nd != dom[idx]:
+                    dom[idx] = nd
+                    changed = True
+            # white-pearl decided: enforce turn demand on other side
+            for idx in range(n):
+                if pearl[idx] != 1 or dom[idx] & (dom[idx] - 1):
+                    continue
+                mask = ALL_MASKS[dom[idx].bit_length() - 1]
+                if mask == HORIZ:
+                    sides = ((3, 1), (1, 3))  # (neighbour dir, other dir)
+                    for d, other in sides:
+                        nb = nbr[idx][d]
+                        if nb == -1:
+                            continue
+                        nb_dom = dom[nb]
+                        if nb_dom & (nb_dom - 1) == 0:
+                            if ALL_MASKS[nb_dom.bit_length() - 1] in TURN_MASK_BY_NEIGHBOUR[d]:
+                                continue
+                            # this side is straight/empty: other must turn
+                            onb = nbr[idx][other]
+                            if onb == -1:
+                                return False
+                            if onb == nb:
+                                continue
+                            turn_bits = 0
+                            for tm in TURN_MASK_BY_NEIGHBOUR[other]:
+                                turn_bits |= 1 << MIDX[tm]
+                            nnd = dom[onb] & turn_bits
+                            if not nnd:
+                                return False
+                            if nnd != dom[onb]:
+                                dom[onb] = nnd
+                                changed = True
+                elif mask == VERT:
+                    for d, other in ((0, 2), (2, 0)):
+                        nb = nbr[idx][d]
+                        if nb == -1:
+                            continue
+                        nb_dom = dom[nb]
+                        if nb_dom & (nb_dom - 1):
+                            continue
+                        if ALL_MASKS[nb_dom.bit_length() - 1] in TURN_MASK_BY_NEIGHBOUR[d]:
+                            continue
+                        onb = nbr[idx][other]
+                        if onb == -1:
+                            return False
+                        turn_bits = 0
+                        for tm in TURN_MASK_BY_NEIGHBOUR[other]:
+                            turn_bits |= 1 << MIDX[tm]
+                        nnd = dom[onb] & turn_bits
+                        if not nnd:
+                            return False
+                        if nnd != dom[onb]:
+                            dom[onb] = nnd
+                            changed = True
         return True
 
-    def neighbours_ok(idx, mask):
-        up, right, down, left = nbr[idx]
-        if (up == -1 and mask & 1) or (right == -1 and mask & 2) \
-                or (down == -1 and mask & 4) or (left == -1 and mask & 8):
-            return False
-        if up != -1 and state[up] != -1 and bool(mask & 1) != bool(state[up] & 4):
-            return False
-        if right != -1 and state[right] != -1 and bool(mask & 2) != bool(state[right] & 8):
-            return False
-        if down != -1 and state[down] != -1 and bool(mask & 4) != bool(state[down] & 1):
-            return False
-        if left != -1 and state[left] != -1 and bool(mask & 8) != bool(state[left] & 2):
-            return False
-        return True
-
-    def dfs(pos):
-        if pos == n:
-            # Single loop check: walk from any loop cell.
+    def dfs(dom):
+        if not propagate(dom):
+            return None
+        # MRV
+        best = -1
+        best_cnt = 99
+        for idx in range(n):
+            if dom[idx] & (dom[idx] - 1):
+                c = dom[idx].bit_count()
+                if c < best_cnt:
+                    best, best_cnt = idx, c
+                    if c == 2:
+                        break
+        if best == -1:
+            # all decided: check single loop
+            state = [ALL_MASKS[d.bit_length() - 1] for d in dom]
             start = next((i for i, m in enumerate(state) if m), -1)
             if start == -1:
-                return False
+                return None
             total = sum(1 for m in state if m)
             seen = {start}
             cur, prev = start, -1
             while True:
                 nxt = -1
                 m = state[cur]
-                up, right, down, left = nbr[cur]
-                for nb, bit in ((up, 1), (right, 2), (down, 4), (left, 8)):
-                    if nb != -1 and nb != prev and (m & bit):
+                for d, nb in enumerate(nbr[cur]):
+                    if nb != -1 and nb != prev and (m & DIRS[d][0]):
                         nxt = nb
                         break
                 if nxt == -1:
-                    return False
+                    return None
                 if nxt == start:
-                    return len(seen) == total
+                    return state if len(seen) == total else None
                 if nxt in seen:
-                    return False
+                    return None
                 seen.add(nxt)
                 prev, cur = cur, nxt
-        # Find next undecided cell (reading order).
-        while pos < n and state[pos] != -1:
-            pos += 1
-        if pos >= n:
-            return dfs(n)
-        idx = pos
-        # Candidate masks filtered by pearl type and assigned neighbours.
-        for mask in allowed[idx]:
-            if not neighbours_ok(idx, mask):
-                continue
-            state[idx] = mask
-            ok = pearl_ok(idx, mask)
-            if ok:
-                # Pearl rules of already-decided neighbours may now close.
-                up, right, down, left = nbr[idx]
-                for nb in (up, right, down, left):
-                    if nb != -1 and state[nb] != -1 and pearl[nb] and not pearl_ok(nb, state[nb]):
-                        ok = False
-                        break
-            if ok and mask:
-                # DSU: union with decided loop neighbours; prune cycle.
-                up, right, down, left = nbr[idx]
-                roots = []
-                for nb, bit in ((up, 1), (right, 2), (down, 4), (left, 8)):
-                    if nb != -1 and (mask & bit) and state[nb] > 0:
-                        roots.append(find(nb))
-                cycle = len(roots) == 2 and roots[0] == roots[1]
-                if cycle and any(state[j] == -1 and pearl[j] for j in range(n)):
-                    ok = False
-                if ok:
-                    changed = []
-                    for rt in roots:
-                        ri = find(idx)
-                        if ri != rt:
-                            changed.append((ri, parent[ri]))
-                            parent[ri] = rt
-                    if dfs(pos + 1):
-                        return True
-                    for ri, old in reversed(changed):
-                        parent[ri] = old
-            elif ok:
-                if dfs(pos + 1):
-                    return True
-            state[idx] = -1
-        return False
+        d = dom[best]
+        while d:
+            bit = d & -d
+            trial = list(dom)
+            trial[best] = bit
+            r = dfs(trial)
+            if r is not None:
+                return r
+            d ^= bit
+        return None
 
-    if dfs(0):
-        out = []
-        for r in range(h):
-            out.append(''.join(
-                '-' if state[r * w + c] & 2 else '.'
-                for c in range(w - 1)))
-        for r in range(h - 1):
-            out.append(''.join(
-                '|' if state[r * w + c] & 4 else '.'
-                for c in range(w)))
-        return out
-    return None
-
-
-def idx_up(r, c, w):
-    return (r - 1) * w + c if r > 0 else -1
-
-
-def idx_right(r, c, w):
-    return r * w + c + 1 if c + 1 < w else -1
-
-
-def idx_down(r, c, w, h):
-    return (r + 1) * w + c if r + 1 < h else -1
-
-
-def idx_left(r, c, w):
-    return r * w + c - 1 if c > 0 else -1
-
+    state = dfs(list(dom0))
+    if state is None:
+        return None
+    out = []
+    for r in range(h):
+        out.append(''.join('-' if state[r * w + c] & 2 else '.' for c in range(w - 1)))
+    for r in range(h - 1):
+        out.append(''.join('|' if state[r * w + c] & 4 else '.' for c in range(w)))
+    return out
 
 def solve_text(data):
     lines = data.split('\n')
@@ -240,7 +247,6 @@ def solve_text(data):
                 out.extend(sol)
     return '\n'.join(out) + ('\n' if out else '')
 
-
 def main():
     in_dir = os.environ.get('MAKEFUN_INPUT_DIR')
     out_dir = os.environ.get('MAKEFUN_OUTPUT_DIR')
@@ -258,7 +264,6 @@ def main():
                     f.write(solve_text(data))
             return
     sys.stdout.write(solve_text(sys.stdin.read()))
-
 
 if __name__ == '__main__':
     main()

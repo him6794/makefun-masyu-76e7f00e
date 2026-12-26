@@ -80,6 +80,7 @@ def _solve(grid):
 
     def propagate(dom):
         """Mutate dom to arc-consistent fixpoint; False on empty domain."""
+        _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _PL = pearl
         changed = True
         while changed:
             changed = False
@@ -87,18 +88,18 @@ def _solve(grid):
             for idx in range(n):
                 if not dom[idx]:
                     return False
-                if IS_SINGLE[dom[idx]]:
+                if _IS[dom[idx]]:
                     continue
                 nd = dom[idx]
-                for nb, wm, wom, nwm, nwom, d in nbr_data[idx]:
+                for nb, wm, wom, nwm, nwom, d in _ND[idx]:
                     if nb == -1:
                         nd &= wom
                         if not nd:
                             return False
                         continue
                     nb_dom = dom[nb]
-                    if IS_SINGLE[nb_dom]:
-                        if MASK_OF[nb_dom] & DIRS[d][1]:
+                    if _IS[nb_dom]:
+                        if _MO[nb_dom] & DIRS[d][1]:
                             nd &= wm
                         else:
                             nd &= wom
@@ -111,9 +112,9 @@ def _solve(grid):
                             nd &= wm
                     if not nd:
                         return False
-                if pearl[idx] == 2 and nd:
+                if _PL[idx] == 2 and nd:
                     # every mask in nd is a turn; legs must be straight
-                    for nb, wm, wom, nwm, nwom, d in nbr_data[idx]:
+                    for nb, wm, wom, nwm, nwom, d in _ND[idx]:
                         if nb == -1:
                             continue
                         if nd & wm == nd:
@@ -124,20 +125,20 @@ def _solve(grid):
                             if nnd != dom[nb]:
                                 dom[nb] = nnd
                                 changed = True
-                                if IS_SINGLE[nnd]:
+                                if _IS[nnd]:
                                     white_relevant = True
                 if nd != dom[idx]:
                     dom[idx] = nd
                     changed = True
-                    if IS_SINGLE[nd]:
+                    if _IS[nd]:
                         white_relevant = True
             if not white_relevant:
                 continue
             # white-pearl decided: enforce turn demand on other side
             for idx in whites:
-                if not IS_SINGLE[dom[idx]]:
+                if not _IS[dom[idx]]:
                     continue
-                mask = MASK_OF[dom[idx]]
+                mask = _MO[dom[idx]]
                 if mask == HORIZ:
                     sides = ((3, 1), (1, 3))  # (neighbour dir, other dir)
                     for d, other in sides:
@@ -145,7 +146,7 @@ def _solve(grid):
                         if nb == -1:
                             continue
                         nb_dom = dom[nb]
-                        if IS_SINGLE[nb_dom]:
+                        if _IS[nb_dom]:
                             if MASK_OF[nb_dom] in TURN_MASK_BY_NEIGHBOUR[d]:
                                 continue
                             # this side is straight/empty: other must turn
@@ -166,9 +167,9 @@ def _solve(grid):
                         if nb == -1:
                             continue
                         nb_dom = dom[nb]
-                        if not IS_SINGLE[nb_dom]:
+                        if not _IS[nb_dom]:
                             continue
-                        if MASK_OF[nb_dom] in TURN_MASK_BY_NEIGHBOUR[d]:
+                        if _MO[nb_dom] in TURN_MASK_BY_NEIGHBOUR[d]:
                             continue
                         onb = nbr[idx][other]
                         if onb == -1:
@@ -182,6 +183,7 @@ def _solve(grid):
         return True
 
     def dfs(dom):
+        _IS = IS_SINGLE; _PO = POP; _MO = MASK_OF
         if not propagate(dom):
             return None
         # MRV
@@ -189,8 +191,8 @@ def _solve(grid):
         best_cnt = 99
         best_deg = -1
         for idx in range(n):
-            if not IS_SINGLE[dom[idx]]:
-                c = POP[dom[idx]]
+            if not _IS[dom[idx]]:
+                c = _PO[dom[idx]]
                 if c < best_cnt:
                     best, best_cnt = idx, c
                     best_deg = -1
@@ -199,13 +201,13 @@ def _solve(grid):
                 elif c == best_cnt and best_cnt > 2:
                     deg = 0
                     for nb in nbr[idx]:
-                        if nb != -1 and not IS_SINGLE[dom[nb]]:
+                        if nb != -1 and not _IS[dom[nb]]:
                             deg += 1
                     if deg > best_deg:
                         best, best_deg = idx, deg
         if best == -1:
             # all decided: check single loop
-            state = [MASK_OF[d] for d in dom]
+            state = [_MO[d] for d in dom]
             start = next((i for i, m in enumerate(state) if m), -1)
             if start == -1:
                 return None

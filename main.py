@@ -27,7 +27,7 @@ OPP = {1: 4, 2: 8, 4: 1, 8: 2}
 EDGE_BIT = {1: (1, 4), 2: (2, 8), 4: (4, 1), 8: (8, 2)}
 # neighbour direction index: 0 up, 1 right, 2 down, 3 left
 DIRS = ((1, 4), (2, 8), (4, 1), (8, 2))  # (own bit, neighbour bit)
-TURN_MASK_BY_NEIGHBOUR = {0: (12, 6), 1: (9, 12), 2: (9, 3), 3: (3, 6)}
+TURN_MASK_BY_NEIGHBOUR = {0: frozenset((12, 6)), 1: frozenset((9, 12)), 2: frozenset((9, 3)), 3: frozenset((3, 6))}
 # if a white pearl goes straight along dir pair, neighbour at dir d
 # must be a turn whose bit OPP[bit] is set and which turns away:
 # up neighbour turn: (12, 6); right: (9, 12); down: (9, 3); left: (3, 6)

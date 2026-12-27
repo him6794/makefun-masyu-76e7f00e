@@ -64,7 +64,7 @@ def _solve(grid):
         for d, nb in enumerate(nbr[idx]):
             own_bit, nb_bit = DIRS[d]
             lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit],
-                        BY_EDGE[nb_bit], FULL ^ BY_EDGE[nb_bit], d))
+                        BY_EDGE[nb_bit], FULL ^ BY_EDGE[nb_bit], d, nb_bit))
         nbr_data.append(tuple(lst))
     whites = [i for i, p in enumerate(pearl) if p == 1]
     TURN_BITS = []
@@ -91,7 +91,7 @@ def _solve(grid):
                 if _IS[dom[idx]]:
                     continue
                 nd = dom[idx]
-                for nb, wm, wom, nwm, nwom, d in _ND[idx]:
+                for nb, wm, wom, nwm, nwom, d, nb_bit in _ND[idx]:
                     if nb == -1:
                         nd &= wom
                         if not nd:
@@ -99,7 +99,7 @@ def _solve(grid):
                         continue
                     nb_dom = dom[nb]
                     if _IS[nb_dom]:
-                        if _MO[nb_dom] & DIRS[d][1]:
+                        if _MO[nb_dom] & nb_bit:
                             nd &= wm
                         else:
                             nd &= wom
@@ -114,7 +114,7 @@ def _solve(grid):
                         return False
                 if _PL[idx] == 2 and nd and nd != dom[idx]:
                     # every mask in nd is a turn; legs must be straight
-                    for nb, wm, wom, nwm, nwom, d in _ND[idx]:
+                    for nb, wm, wom, nwm, nwom, d, _nb_bit in _ND[idx]:
                         if nb == -1:
                             continue
                         if nd & wm == nd:

@@ -32,6 +32,23 @@ TURN_MASK_BY_NEIGHBOUR = {0: (12, 6), 1: (9, 12), 2: (9, 3), 3: (3, 6)}
 # must be a turn whose bit OPP[bit] is set and which turns away:
 # up neighbour turn: (12, 6); right: (9, 12); down: (9, 3); left: (3, 6)
 
+# ND_FILTER[d][v] = mask to AND into nd given neighbour domain v:
+# v uses no mask lacking the neighbour bit -> require own bit (wm);
+# v uses no mask with the neighbour bit -> forbid own bit (wom);
+# otherwise no filter (FULL). Works for decided and undecided v.
+ND_FILTER = []
+for _d in range(4):
+    _own, _nb = DIRS[_d]
+    _wm, _wom = BY_EDGE[_own], FULL ^ BY_EDGE[_own]
+    _nwm, _nwom = BY_EDGE[_nb], FULL ^ BY_EDGE[_nb]
+    ND_FILTER.append(tuple(
+        _wm if (_v and not (_v & _nwom)) else (_wom if (_v and not (_v & _nwm)) else FULL)
+        for _v in range(128)))
+ND_FILTER = tuple(ND_FILTER)
+TURN_BITS = tuple(
+    sum(1 << MIDX[tm] for tm in TURN_MASK_BY_NEIGHBOUR[_d]) for _d in range(4))
+_NBR_CACHE = {}
+
 def _solve(grid):
     h = len(grid)
     w = len(grid[0]) if h else 0
@@ -58,40 +75,20 @@ def _solve(grid):
                 r * w + c + 1 if c + 1 < w else -1,
                 (r + 1) * w + c if r + 1 < h else -1,
                 r * w + c - 1 if c > 0 else -1))
-    nbr_data = []
-    for idx in range(n):
-        lst = []
-        for d, nb in enumerate(nbr[idx]):
-            own_bit, nb_bit = DIRS[d]
-            lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit],
-                        BY_EDGE[nb_bit], FULL ^ BY_EDGE[nb_bit], d, nb_bit))
-        nbr_data.append(tuple(lst))
-    # ND_FILTER[d][v] = mask to AND into nd given neighbour domain v:
-    # v uses no mask lacking the neighbour bit -> require own bit (wm);
-    # v uses no mask with the neighbour bit -> forbid own bit (wom);
-    # otherwise no filter (FULL). Works for decided and undecided v.
-    ND_FILTER = []
-    for d in range(4):
-        own_bit, nb_bit = DIRS[d]
-        wm, wom = BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit]
-        nwm, nwom = BY_EDGE[nb_bit], FULL ^ BY_EDGE[nb_bit]
-        row = []
-        for v in range(128):
-            if v and not (v & nwom):
-                row.append(wm)
-            elif v and not (v & nwm):
-                row.append(wom)
-            else:
-                row.append(FULL)
-        ND_FILTER.append(tuple(row))
     whites = [i for i, p in enumerate(pearl) if p == 1]
-    TURN_BITS = []
-    for d in range(4):
-        tb = 0
-        for tm in TURN_MASK_BY_NEIGHBOUR[d]:
-            tb |= 1 << MIDX[tm]
-        TURN_BITS.append(tb)
-    sys.setrecursionlimit(10000)
+    _key = (h, w)
+    if _key in _NBR_CACHE:
+        nbr_data = _NBR_CACHE[_key]
+    else:
+        nbr_data = []
+        for idx in range(n):
+            lst = []
+            for d, nb in enumerate(nbr[idx]):
+                own_bit, nb_bit = DIRS[d]
+                lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit],
+                            BY_EDGE[nb_bit], FULL ^ BY_EDGE[nb_bit], d, nb_bit))
+            nbr_data.append(tuple(lst))
+        _NBR_CACHE[_key] = nbr_data
 
     def decided_mask(dom_bit):
         return ALL_MASKS[dom_bit.bit_length() - 1] if dom_bit & (dom_bit - 1) == 0 else None

@@ -66,6 +66,24 @@ def _solve(grid):
             lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit],
                         BY_EDGE[nb_bit], FULL ^ BY_EDGE[nb_bit], d, nb_bit))
         nbr_data.append(tuple(lst))
+    # ND_FILTER[d][v] = mask to AND into nd given neighbour domain v:
+    # v uses no mask lacking the neighbour bit -> require own bit (wm);
+    # v uses no mask with the neighbour bit -> forbid own bit (wom);
+    # otherwise no filter (FULL). Works for decided and undecided v.
+    ND_FILTER = []
+    for d in range(4):
+        own_bit, nb_bit = DIRS[d]
+        wm, wom = BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit]
+        nwm, nwom = BY_EDGE[nb_bit], FULL ^ BY_EDGE[nb_bit]
+        row = []
+        for v in range(128):
+            if v and not (v & nwom):
+                row.append(wm)
+            elif v and not (v & nwm):
+                row.append(wom)
+            else:
+                row.append(FULL)
+        ND_FILTER.append(tuple(row))
     whites = [i for i, p in enumerate(pearl) if p == 1]
     TURN_BITS = []
     for d in range(4):
@@ -81,6 +99,7 @@ def _solve(grid):
     def propagate(dom):
         """Mutate dom to arc-consistent fixpoint; False on empty domain."""
         _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _PL = pearl
+        _NF = ND_FILTER
         changed = True
         while changed:
             changed = False
@@ -94,22 +113,8 @@ def _solve(grid):
                 for nb, wm, wom, nwm, nwom, d, nb_bit in _ND[idx]:
                     if nb == -1:
                         nd &= wom
-                        if not nd:
-                            return False
-                        continue
-                    nb_dom = dom[nb]
-                    if _IS[nb_dom]:
-                        if _MO[nb_dom] & nb_bit:
-                            nd &= wm
-                        else:
-                            nd &= wom
                     else:
-                        has = nb_dom & nwm
-                        lacks = nb_dom & nwom
-                        if not has:
-                            nd &= wom
-                        elif not lacks:
-                            nd &= wm
+                        nd &= _NF[d][dom[nb]]
                     if not nd:
                         return False
                 if _PL[idx] == 2 and nd and nd != dom[idx]:

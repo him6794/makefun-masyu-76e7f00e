@@ -84,9 +84,8 @@ def _solve(grid):
         for idx in range(n):
             lst = []
             for d, nb in enumerate(nbr[idx]):
-                own_bit, nb_bit = DIRS[d]
-                lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit],
-                            BY_EDGE[nb_bit], FULL ^ BY_EDGE[nb_bit], d, nb_bit))
+                own_bit, _nb_bit = DIRS[d]
+                lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit], d))
             nbr_data.append(tuple(lst))
         _NBR_CACHE[_key] = nbr_data
 
@@ -107,7 +106,7 @@ def _solve(grid):
                 if _IS[dom[idx]]:
                     continue
                 nd = dom[idx]
-                for nb, wm, wom, nwm, nwom, d, nb_bit in _ND[idx]:
+                for nb, wm, wom, d in _ND[idx]:
                     if nb == -1:
                         nd &= wom
                     else:
@@ -116,7 +115,7 @@ def _solve(grid):
                         return False
                 if _PL[idx] == 2 and nd and nd != dom[idx]:
                     # every mask in nd is a turn; legs must be straight
-                    for nb, wm, wom, nwm, nwom, d, _nb_bit in _ND[idx]:
+                    for nb, wm, wom, d in _ND[idx]:
                         if nb == -1:
                             continue
                         if nd & wm == nd:

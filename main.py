@@ -95,7 +95,8 @@ def _solve(grid):
     def propagate(dom):
         """Mutate dom to arc-consistent fixpoint; False on empty domain."""
         _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _PL = pearl
-        _NF = ND_FILTER
+        _NF = ND_FILTER; _DIRS = DIRS; _MIDX = MIDX
+        _VERT = VERT; _HORIZ = HORIZ
         changed = True
         while changed:
             changed = False
@@ -119,10 +120,10 @@ def _solve(grid):
                         if nb == -1:
                             continue
                         if nd & wm == nd:
-                            straight = VERT if DIRS[d][0] in (1, 4) else HORIZ
-                            if not (dom[nb] >> MIDX[straight]) & 1:
+                            straight = _VERT if _DIRS[d][0] in (1, 4) else _HORIZ
+                            if not (dom[nb] >> _MIDX[straight]) & 1:
                                 return False
-                            nnd = dom[nb] & (1 << MIDX[straight])
+                            nnd = dom[nb] & (1 << _MIDX[straight])
                             if nnd != dom[nb]:
                                 dom[nb] = nnd
                                 changed = True

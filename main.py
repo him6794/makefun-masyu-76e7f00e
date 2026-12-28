@@ -91,7 +91,7 @@ def _solve(grid):
             for d, nb in enumerate(nbr[idx]):
                 own_bit, _nb_bit = DIRS[d]
                 lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit], d,
-                            MIDX[VERT] if own_bit in (1, 4) else MIDX[HORIZ]))
+                            1 << (MIDX[VERT] if own_bit in (1, 4) else MIDX[HORIZ])))
                 if nb == -1:
                     bm &= FULL ^ BY_EDGE[own_bit]
                 else:
@@ -136,9 +136,9 @@ def _solve(grid):
                         if nb == -1:
                             continue
                         if nd & wm == nd:
-                            if not (dom[nb] >> smidx) & 1:
+                            if not dom[nb] & smidx:
                                 return False
-                            nnd = dom[nb] & (1 << smidx)
+                            nnd = dom[nb] & smidx
                             if nnd != dom[nb]:
                                 dom[nb] = nnd
                                 for _nn, _ in _FILT[nb]:

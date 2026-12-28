@@ -111,6 +111,7 @@ def _solve(grid):
         _VERT = VERT; _HORIZ = HORIZ
         _seed = None
         while True:
+            _wn = []
             queue = _dq()
             inq = bytearray(n)
             if _seed is None:
@@ -154,10 +155,20 @@ def _solve(grid):
                                         queue.append(_nn); inq[_nn] = 1
                                 if _IS[nnd]:
                                     white_relevant = True
+                                    if _PL[nb] == 1:
+                                        _wn.append(nb)
+                                    for _nn, _ in _FILT[nb]:
+                                        if _PL[_nn] == 1 and _IS[dom[_nn]]:
+                                            _wn.append(_nn)
                 if nd != di:
                     dom[idx] = nd
                     if _IS[nd]:
                         white_relevant = True
+                        if _PL[idx] == 1:
+                            _wn.append(idx)
+                        for nb, _ in _FILT[idx]:
+                            if _PL[nb] == 1 and _IS[dom[nb]]:
+                                _wn.append(nb)
                     for nb, _ in _FILT[idx]:
                         if not inq[nb] and not _IS[dom[nb]]:
                             queue.append(nb); inq[nb] = 1
@@ -166,7 +177,7 @@ def _solve(grid):
             # white-pearl decided: enforce turn demand on other side
             changed = False
             _white_dirty = []
-            for idx in whites:
+            for idx in _wn:
                 if not _IS[dom[idx]]:
                     continue
                 mask = _MO[dom[idx]]
@@ -198,6 +209,8 @@ def _solve(grid):
                         dom[onb] = nnd
                         changed = True
                         _white_dirty.append(onb)
+                        if _IS[nnd] and _PL[onb] == 1:
+                            _wn.append(onb)
             if not changed:
                 return True
             _seed = _white_dirty

@@ -89,7 +89,8 @@ def _solve(grid):
             bm = FULL
             for d, nb in enumerate(nbr[idx]):
                 own_bit, _nb_bit = DIRS[d]
-                lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit], d))
+                lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit], d,
+                            MIDX[VERT] if own_bit in (1, 4) else MIDX[HORIZ]))
                 if nb == -1:
                     bm &= FULL ^ BY_EDGE[own_bit]
                 else:
@@ -124,16 +125,15 @@ def _solve(grid):
                     nd &= f[dom[nb]]
                     if not nd:
                         return False
-                if _PL[idx] == 2 and nd and nd != di:
+                if _PL[idx] == 2 and nd != di:
                     # every mask in nd is a turn; legs must be straight
-                    for nb, wm, wom, d in _ND[idx]:
+                    for nb, wm, wom, d, smidx in _ND[idx]:
                         if nb == -1:
                             continue
                         if nd & wm == nd:
-                            straight = _VERT if _DIRS[d][0] in (1, 4) else _HORIZ
-                            if not (dom[nb] >> _MIDX[straight]) & 1:
+                            if not (dom[nb] >> smidx) & 1:
                                 return False
-                            nnd = dom[nb] & (1 << _MIDX[straight])
+                            nnd = dom[nb] & (1 << smidx)
                             if nnd != dom[nb]:
                                 dom[nb] = nnd
                                 changed = True

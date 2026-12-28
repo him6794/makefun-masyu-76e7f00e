@@ -78,23 +78,27 @@ def _solve(grid):
     whites = [i for i, p in enumerate(pearl) if p == 1]
     _key = (h, w)
     if _key in _NBR_CACHE:
-        nbr_data = _NBR_CACHE[_key]
+        nbr_data, filt_data = _NBR_CACHE[_key]
     else:
         nbr_data = []
+        filt_data = []
         for idx in range(n):
             lst = []
+            flt = []
             for d, nb in enumerate(nbr[idx]):
                 own_bit, _nb_bit = DIRS[d]
                 lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit], d))
+                flt.append((nb, (FULL ^ BY_EDGE[own_bit]) if nb == -1 else ND_FILTER[d]))
             nbr_data.append(tuple(lst))
-        _NBR_CACHE[_key] = nbr_data
+            filt_data.append(tuple(flt))
+        _NBR_CACHE[_key] = (nbr_data, filt_data)
 
     def decided_mask(dom_bit):
         return ALL_MASKS[dom_bit.bit_length() - 1] if dom_bit & (dom_bit - 1) == 0 else None
 
     def propagate(dom):
         """Mutate dom to arc-consistent fixpoint; False on empty domain."""
-        _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _PL = pearl
+        _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _FILT = filt_data; _PL = pearl
         _NF = ND_FILTER; _DIRS = DIRS; _MIDX = MIDX
         _VERT = VERT; _HORIZ = HORIZ
         changed = True
@@ -107,11 +111,11 @@ def _solve(grid):
                 if _IS[dom[idx]]:
                     continue
                 nd = dom[idx]
-                for nb, wm, wom, d in _ND[idx]:
+                for nb, f in _FILT[idx]:
                     if nb == -1:
-                        nd &= wom
+                        nd &= f
                     else:
-                        nd &= _NF[d][dom[nb]]
+                        nd &= f[dom[nb]]
                     if not nd:
                         return False
                 if _PL[idx] == 2 and nd and nd != dom[idx]:

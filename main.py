@@ -164,7 +164,7 @@ def _solve(grid):
                     nb_dom = dom[nb]
                     if not _IS[nb_dom]:
                         continue
-                    if _MO[nb_dom] in TURN_MASK_BY_NEIGHBOUR[d]:
+                    if nb_dom & TURN_BITS[d]:
                         continue
                     # this side is straight/empty: other must turn
                     onb = nbr[idx][other]

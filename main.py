@@ -104,12 +104,12 @@ def _solve(grid):
     def decided_mask(dom_bit):
         return ALL_MASKS[dom_bit.bit_length() - 1] if dom_bit & (dom_bit - 1) == 0 else None
 
-    def propagate(dom):
+    def propagate(dom, _seed_init=None):
         """Mutate dom to arc-consistent fixpoint; False on empty domain."""
         _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _FILT = filt_data; _PL = pearl; _BM = boundary
         _NF = ND_FILTER; _DIRS = DIRS; _MIDX = MIDX
         _VERT = VERT; _HORIZ = HORIZ
-        _seed = None
+        _seed = _seed_init
         while True:
             _wn = []
             queue = _dq()
@@ -215,9 +215,9 @@ def _solve(grid):
                 return True
             _seed = _white_dirty
 
-    def dfs(dom):
+    def dfs(dom, seed=None):
         _IS = IS_SINGLE; _PO = POP; _MO = MASK_OF
-        if not propagate(dom):
+        if not propagate(dom, seed):
             return None
         # MRV
         best = -1
@@ -269,7 +269,7 @@ def _solve(grid):
             bit = d & -d
             trial = list(dom)
             trial[best] = bit
-            r = dfs(trial)
+            r = dfs(trial, {best})
             if r is not None:
                 return r
             d ^= bit

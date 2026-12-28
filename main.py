@@ -112,18 +112,19 @@ def _solve(grid):
             changed = False
             white_relevant = False
             for idx in range(n):
-                if not dom[idx]:
+                di = dom[idx]
+                if not di:
                     return False
-                if _IS[dom[idx]]:
+                if _IS[di]:
                     continue
-                nd = dom[idx] & _BM[idx]
+                nd = di & _BM[idx]
                 if not nd:
                     return False
                 for nb, f in _FILT[idx]:
                     nd &= f[dom[nb]]
                     if not nd:
                         return False
-                if _PL[idx] == 2 and nd and nd != dom[idx]:
+                if _PL[idx] == 2 and nd and nd != di:
                     # every mask in nd is a turn; legs must be straight
                     for nb, wm, wom, d in _ND[idx]:
                         if nb == -1:
@@ -138,7 +139,7 @@ def _solve(grid):
                                 changed = True
                                 if _IS[nnd]:
                                     white_relevant = True
-                if nd != dom[idx]:
+                if nd != di:
                     dom[idx] = nd
                     changed = True
                     if _IS[nd]:

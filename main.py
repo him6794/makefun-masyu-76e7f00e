@@ -78,27 +78,33 @@ def _solve(grid):
     whites = [i for i, p in enumerate(pearl) if p == 1]
     _key = (h, w)
     if _key in _NBR_CACHE:
-        nbr_data, filt_data = _NBR_CACHE[_key]
+        nbr_data, filt_data, boundary = _NBR_CACHE[_key]
     else:
         nbr_data = []
         filt_data = []
+        boundary = []
         for idx in range(n):
             lst = []
             flt = []
+            bm = FULL
             for d, nb in enumerate(nbr[idx]):
                 own_bit, _nb_bit = DIRS[d]
                 lst.append((nb, BY_EDGE[own_bit], FULL ^ BY_EDGE[own_bit], d))
-                flt.append((nb, (FULL ^ BY_EDGE[own_bit]) if nb == -1 else ND_FILTER[d]))
+                if nb == -1:
+                    bm &= FULL ^ BY_EDGE[own_bit]
+                else:
+                    flt.append((nb, ND_FILTER[d]))
             nbr_data.append(tuple(lst))
             filt_data.append(tuple(flt))
-        _NBR_CACHE[_key] = (nbr_data, filt_data)
+            boundary.append(bm)
+        _NBR_CACHE[_key] = (nbr_data, filt_data, tuple(boundary))
 
     def decided_mask(dom_bit):
         return ALL_MASKS[dom_bit.bit_length() - 1] if dom_bit & (dom_bit - 1) == 0 else None
 
     def propagate(dom):
         """Mutate dom to arc-consistent fixpoint; False on empty domain."""
-        _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _FILT = filt_data; _PL = pearl
+        _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _FILT = filt_data; _PL = pearl; _BM = boundary
         _NF = ND_FILTER; _DIRS = DIRS; _MIDX = MIDX
         _VERT = VERT; _HORIZ = HORIZ
         changed = True
@@ -110,12 +116,11 @@ def _solve(grid):
                     return False
                 if _IS[dom[idx]]:
                     continue
-                nd = dom[idx]
+                nd = dom[idx] & _BM[idx]
+                if not nd:
+                    return False
                 for nb, f in _FILT[idx]:
-                    if nb == -1:
-                        nd &= f
-                    else:
-                        nd &= f[dom[nb]]
+                    nd &= f[dom[nb]]
                     if not nd:
                         return False
                 if _PL[idx] == 2 and nd and nd != dom[idx]:

@@ -144,9 +144,9 @@ def _solve(grid):
                         if nb == -1:
                             continue
                         if nd & wm == nd:
-                            if not dom[nb] & smidx:
-                                return False
                             nnd = dom[nb] & smidx
+                            if not nnd:
+                                return False
                             if nnd != dom[nb]:
                                 dom[nb] = nnd
                                 for _nn, _ in _FILT[nb]:

@@ -108,11 +108,16 @@ def _solve(grid):
         _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _FILT = filt_data; _PL = pearl; _BM = boundary
         _NF = ND_FILTER; _DIRS = DIRS; _MIDX = MIDX
         _VERT = VERT; _HORIZ = HORIZ
-        changed = True
-        while changed:
-            changed = False
-            white_relevant = False
+        from collections import deque as _dq
+        while True:
+            queue = _dq()
+            inq = bytearray(n)
             for idx in range(n):
+                if not _IS[dom[idx]]:
+                    queue.append(idx); inq[idx] = 1
+            white_relevant = False
+            while queue:
+                idx = queue.popleft(); inq[idx] = 0
                 di = dom[idx]
                 if not di:
                     return False
@@ -136,17 +141,22 @@ def _solve(grid):
                             nnd = dom[nb] & (1 << smidx)
                             if nnd != dom[nb]:
                                 dom[nb] = nnd
-                                changed = True
+                                for _nn, _ in _FILT[nb]:
+                                    if not inq[_nn] and not _IS[dom[_nn]]:
+                                        queue.append(_nn); inq[_nn] = 1
                                 if _IS[nnd]:
                                     white_relevant = True
                 if nd != di:
                     dom[idx] = nd
-                    changed = True
                     if _IS[nd]:
                         white_relevant = True
+                    for nb, _ in _FILT[idx]:
+                        if not inq[nb] and not _IS[dom[nb]]:
+                            queue.append(nb); inq[nb] = 1
             if not white_relevant:
-                continue
+                return True
             # white-pearl decided: enforce turn demand on other side
+            changed = False
             for idx in whites:
                 if not _IS[dom[idx]]:
                     continue
@@ -178,7 +188,8 @@ def _solve(grid):
                     if nnd != dom[onb]:
                         dom[onb] = nnd
                         changed = True
-        return True
+            if not changed:
+                return True
 
     def dfs(dom):
         _IS = IS_SINGLE; _PO = POP; _MO = MASK_OF

@@ -8,6 +8,7 @@ straight legs. Branch on the cell with the fewest surviving masks.
 Stdlib only.
 """
 import os, sys
+from collections import deque as _dq
 
 VERT, HORIZ = 5, 10
 TURNS = (3, 6, 9, 12)
@@ -108,7 +109,6 @@ def _solve(grid):
         _IS = IS_SINGLE; _MO = MASK_OF; _ND = nbr_data; _FILT = filt_data; _PL = pearl; _BM = boundary
         _NF = ND_FILTER; _DIRS = DIRS; _MIDX = MIDX
         _VERT = VERT; _HORIZ = HORIZ
-        from collections import deque as _dq
         while True:
             queue = _dq()
             inq = bytearray(n)
